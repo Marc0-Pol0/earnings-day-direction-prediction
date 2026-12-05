@@ -1,162 +1,128 @@
-# DL Project: Predicting Earnings Announcement Day Direction
+# Predicting Stock Direction on Earnings Days with Multi-modal Deep Learning
 
-This project was developed as part of a Deep Learning course project. It focuses on predicting stock price reactions to earnings announcements by combining firm fundamentals, market data, and FinBERT-based news sentiment using deep learning models.
+Predicts whether a stock moves **UP**, **DOWN** or stays **NEUTRAL** on its earnings-announcement day. The input is 30 days of firm fundamentals, price dynamics and FinBERT news sentiment. An LSTM and a Transformer encoder are compared with a logistic-regression baseline, each with and without the sentiment features.
 
-**Important note on data availability**  
-Due to size constraints, some data files referenced in this repository are **not included on GitHub**. The complete dataset and intermediate files are available on the original **GitLab repository**: https://gitlab.ethz.ch/nsoldati/dl-project
+```mermaid
+flowchart LR
+    N[Financial news] --> S[FinBERT<br/>daily sentiment]
+    F[Firm fundamentals] --> R[15 metrics and ratios]
+    P[Daily prices] --> M[Adj. close,<br/>3- and 6-day MA]
+    S --> W[30-day window<br/>30 × 21 features]
+    R --> W
+    M --> W
+    W --> L[LSTM]
+    W --> T[Transformer encoder]
+    W --> B[Logistic regression]
+    L --> Y[UP / DOWN / NEUTRAL<br/>on announcement day]
+    T --> Y
+    B --> Y
+```
 
----
+## Context
 
-## Overview
-- **Task:** multi-class classification (Up / Neutral / Down stock price movement after an earnings announcement)
-- **Dataset:** custom-built dataset of ~1,000 U.S. equity earnings announcements (Oct 2024 – Aug 2025, 500 companies), combining firm fundamentals, market prices, and FinBERT-based news sentiment over a 30-day pre-announcement window
-- **Models:** Logistic Regression baseline, LSTM, and Transformer
-- **Goal:** predict post-EA price movement
-- **Metrics:** Accuracy, Precision, Macro-F1, and a custom cost metric that penalizes incorrect Up/Down predictions more heavily than Neutral errors
+Course project for **Deep Learning** at **ETH Zurich**, autumn semester 2025 (HS2025). This is team work with [Nathan Soldati](https://github.com/nsoldati) and [Manuel Noseda](https://github.com/ManuelNoseda99). The full write-up is in [`docs/report.pdf`](docs/report.pdf). The project was first developed on [ETH GitLab](https://gitlab.ethz.ch/nsoldati/dl-project).
 
----
+**My focus:** I ran the experiments behind the report's results. I trained and evaluated the LSTM, Transformer and logistic-regression models with and without sentiment, ran the sentiment ablation, and produced the results table and confusion matrices. I also wrote the exploratory model scripts in `experiments/`.
 
-## Repository Structure
+The team wrote all the code from scratch; there was no starter code. It uses PyTorch and scikit-learn, plus the pretrained [FinBERT](https://huggingface.co/ProsusAI/finbert) model for sentiment. Raw data collection relied on the data providers' own access tooling.
 
-### Dataset generation
-- `dataset_generation/`
-  - `DL_project_data.ipynb` – Jupyter notebook used to build the custom dataset by aggregating firm fundamentals, market prices, and news sentiment
-  - `DL_project_news.py` – merges previously downloaded news files (segmented by time periods and company batches) into a consolidated news dataset
-  - `utils.py` – helper functions
-  - `DL_project_config.yml` – configuration file for dataset construction
+A later follow-up by Manuel Noseda extends the evaluation with more baselines, multi-seed runs and significance tests. It lives on the [`revision-round1`](../../tree/revision-round1) branch.
 
-> **Note:** Dataset generation requires private API access and was executed on an external Azure VM. Paths, credentials, and raw data are not portable. The resulting data files are **not included in this GitHub repository**, but are available on GitLab.
+## What it does
 
-### Source code
-- `src/`
-  - `data/`
-    - `merge.py` – merge fundamentals, news sentiment, and stock values
-    - `preprocess.py` – cleaning and alignment of raw data
-    - `sentiment.py` – generation of FinBERT sentiment distributions
-  - `figures/` – confusion matrices for all evaluated models
-  - `models/`
-    - `dataloaders.py` – dataloaders for training and testing
-    - `model.py` – model definitions
-    - `train.py` – training pipeline
-  - `training/` – legacy experiments conducted during the project
+1. **Builds a multi-modal dataset** for the top 500 U.S. companies by market capitalisation over a ten-month window. It combines quarterly and annual fundamentals, daily prices and financial news articles.
+2. **Scores news with FinBERT.** Every article gets a positive/negative/neutral probability distribution, and articles from the same firm and day are averaged into one daily sentiment vector.
+3. **Labels each earnings announcement** by the price return around it: UP if the return is at least +3%, DOWN if it is at most −3%, NEUTRAL otherwise.
+4. **Trains three classifiers** on the 30 days before each announcement and evaluates them on later announcements.
 
-### Data
-- `data/`
-  - `raw/` – raw dataset generated by the pipeline (**not included on GitHub**)
-  - `processed/` – intermediate processed data (**partially included on GitHub**)
-  - `trainable/` – cleaned and date-aligned data ready for training (**fully included on GitHub**)
+## Technical highlights
 
-➡️ All of the above data directories are present in the **GitLab repository**:  
-https://gitlab.ethz.ch/nsoldati/dl-project
+- **Multi-modal sequence input.** Each day is a 21-dimensional vector:
+  - 15 fundamentals (net margin, ROE, debt-to-equity, operating cash flow, …)
+  - 3 market features (adjusted close and its 3- and 6-day moving averages)
+  - 3 FinBERT sentiment probabilities
 
-### Trained models
-- `networks/`
-  - `lstm.pth` – trained LSTM
-  - `attention.pth` – trained Transformer
-  - `logreg.joblib` – trained logistic regression
-  - `lstm_nosent.pth` – LSTM without sentiment
-  - `attention_nosent.pth` – Transformer without sentiment
-  - `logreg_nosent.joblib` – logistic regression without sentiment
+  Gaps are forward-filled over weekends and holidays, and features are z-scored.
+- **Two temporal architectures.**
+  - **LSTM:** 2 layers, hidden size 64, dropout 0.5.
+  - **Transformer encoder:** 2 layers, 4 attention heads, feed-forward size 256, sinusoidal positional encoding.
 
-### Miscellaneous
-- `tests/playground.py` – data inspection playground
-- `requirements.txt` – dependencies
-- `runner.sh` – script for training on the ETH student cluster
-- `README.md` – this file
+  Both are kept compact to suit the limited data. The baseline is a logistic regression on the flattened 30 × 21 window.
+- **Class imbalance.** About two thirds of the announcements are NEUTRAL. The neural models use a weighted cross-entropy loss, and the baseline uses balanced class weights.
+- **Decision-oriented evaluation.** Besides accuracy and macro-F1, a custom cost metric charges 3 for an UP↔DOWN swap and 1 for any other error. Mistaking a rise for a fall is far more costly than missing a move.
+- **Chronological split.** Training uses earlier announcements and testing later ones. The scaler is fit on the training events only.
+- **Sentiment ablation.** Every model is trained twice, with and without the 3 sentiment features, to measure what the news adds.
 
----
+## Getting started
 
-## Quickstart
+Tested with Python 3.12.
 
-1. **Create virtual environment** (optional)
+```bash
+git clone https://github.com/Marc0-Pol0/dl-project.git
+cd dl-project
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-2. **Install dependencies**  
-   pip install -r requirements.txt
+**Data:** the dataset comes from licensed providers and is not included. [`data/README.md`](data/README.md) lists the two files the code expects in `data/trainable/`.
 
-3. **Prepare data**  
-   The dataset was generated offline using `dataset_generation/DL_project_data.ipynb` and saved as `DL_dataset.pkl`.  
-   Due to size constraints, the raw and some of the processed data files are **not included in this GitHub repository**. They are available on the original GitLab repository:  
-   https://gitlab.ethz.ch/nsoldati/dl-project
+With the data in place:
 
-4. **Train**  
-   Configure the model type and whether to use sentiment features in the `Config` class, then run:  
-   python src/models/train.py  
+```bash
+python src/models/train.py --model attention               # Transformer, all features
+python src/models/train.py --model lstm --no-sentiment     # LSTM without sentiment
+python src/models/train.py --model logreg --retrain        # retrain instead of loading the checkpoint
+```
 
-   Trained model checkpoints are saved to `networks/`.  
-   On the ETH student cluster, submit the job using:  
-   sbatch runner.sh
-
-5. **Evaluate**  
-   Evaluation is run automatically after training. To evaluate an existing checkpoint without retraining, set `REDO_TRAINING_IF_EXISTS = false` in `Config` and select the desired model/sentiment settings. The models reported in the paper are:  
-   `lstm.pth`, `lstm_nosent.pth`, `attention.pth`, `attention_nosent.pth`, `logreg.joblib`, `logreg_nosent.joblib`.
-
----
-
-## Setup
-**Requirements:**
-- Python ≥ 3.9
-- PyTorch (for LSTM and Transformer training)
-- Hugging Face Transformers (for FinBERT sentiment features)
-- scikit-learn and scipy (preprocessing and evaluation)
-- Optional: CUDA-enabled GPU for faster training
-
----
-
-## Data
-- **Source:** `data/raw/DL_dataset.pkl`  
-  This file is **not included in this GitHub repository** due to size constraints. The full raw and processed datasets are available on the original GitLab repository:  
-  https://gitlab.ethz.ch/nsoldati/dl-project
-- **Pipeline:** starting from `DL_dataset.pkl`, the preprocessing code in `src/data/` produces reproducible intermediate and final datasets.
-- **Folder structure:**
-  - `data/raw/` – raw dataset (`DL_dataset.pkl`), not included on GitHub
-  - `data/processed/` – intermediate processed data
-  - `data/trainable/` – final data used for model training
-- **Preprocessing code:** `src/data/merge.py`, `src/data/preprocess.py`, `src/data/sentiment.py`
-
-### Dataset schema (summary)
-`DL_dataset.pkl` is a Python dictionary indexed by firm identifier.  
-Each entry contains ticker mappings, prices, fundamentals, ratios, news articles, and earnings data stored as pandas DataFrames.  
-See the final cell of `dataset_generation/DL_project_data.ipynb` for the full schema.
-
----
-
-## Configuration
-No centralized configuration system is used.  
-Model architecture choices and preprocessing parameters are defined directly in the code. Key training options (model type, sentiment usage, early stopping, checkpoint reuse) are controlled via the `Config` class in `src/models/train.py`.
-
----
-
-## Usage
-**Training and evaluation:**  
-Run `python src/models/train.py` to preprocess data (if needed), train the selected model, and evaluate it.
-
-**Inference:**  
-No standalone inference script is provided; predictions are generated as part of the training and evaluation pipeline.
-
----
-
-## Reproducibility
-- **Hardware:** runs on GPU if CUDA is available, on MPS on macOS if available, and on CPU otherwise.
-- **Data:** results are reproducible starting from `data/raw/DL_dataset.pkl` (dataset generation itself is not reproducible).
-- **Steps:**
-  1. Preprocess data
-  2. Train model
-  3. Run evaluation
-
----
+Without `--retrain`, the script evaluates the trained checkpoints in `networks/`, which reproduces the results table below exactly. Each run appends a line to `results/results.csv` and saves a confusion matrix to `results/`. The script runs on CUDA, Apple MPS or CPU. On the ETH student cluster, submit a run with `sbatch scripts/train_slurm.sh --model lstm`.
 
 ## Results
-- **Saved outputs:** best-performing model checkpoints are stored in `networks/`.
-- **Metrics:** classification metrics (accuracy, precision, recall, Macro-F1) and a custom cost metric are computed during evaluation.
-- **Models evaluated:** Logistic Regression, LSTM, and Transformer.
-- **Summary:** The LSTM achieves lower financial risk through conservative predictions, while the Transformer captures more volatile movements and attains a higher Macro-F1 score. The baseline performs poorly in terms of risk control, and sentiment features consistently improve stability and performance across models.
 
-> Full experimental details and analysis are provided in the project report.
+These results are on the held-out test set of 152 later announcements, from [the report](docs/report.pdf), Table 1.
 
----
+| Model | Sentiment | Accuracy | Macro-F1 | Precision (UP) | Precision (DOWN) | Custom cost ↓ |
+|---|:---:|---:|---:|---:|---:|---:|
+| Logistic regression | ✓ | 38.8% | 0.367 | 0.354 | 0.242 | 1.020 |
+| LSTM | ✓ | **44.1%** | 0.325 | **0.556** | **0.353** | **0.651** |
+| Transformer | ✓ | 43.4% | **0.390** | 0.432 | 0.296 | 0.803 |
+| Logistic regression | ✗ | 37.5% | 0.370 | 0.339 | 0.240 | 1.138 |
+| LSTM | ✗ | 38.8% | 0.292 | 0.000 | 0.274 | 0.914 |
+| Transformer | ✗ | 39.5% | 0.359 | 0.385 | 0.261 | 0.921 |
 
-## Contributors
-- Manuel Noseda  
-- Nathan Soldati  
-- Marco Paina
+<table>
+  <tr>
+    <td><img src="results/cm_logreg.png" alt="Logistic regression confusion matrix" width="270"></td>
+    <td><img src="results/cm_lstm.png" alt="LSTM confusion matrix" width="270"></td>
+    <td><img src="results/cm_attention.png" alt="Transformer confusion matrix" width="270"></td>
+  </tr>
+  <tr>
+    <td align="center">Logistic regression</td>
+    <td align="center">LSTM</td>
+    <td align="center">Transformer</td>
+  </tr>
+</table>
 
+- **The Transformer is the most sensitive model.** It has the best macro-F1 (0.390) and catches more UP and DOWN moves than the LSTM.
+- **The LSTM controls risk best.** It mostly predicts NEUTRAL, which gives it the lowest custom cost (0.651) and the highest precision on both UP and DOWN calls.
+- **The baseline makes many costly errors.** Logistic regression often confuses UP and DOWN, so it has the highest cost of the three.
+- **News sentiment helps.** Removing the sentiment features raises the custom cost for all three models. It also lowers macro-F1 for the LSTM (0.325 → 0.292) and the Transformer (0.390 → 0.359).
+
+The confusion matrices without sentiment are in [`results/`](results/).
+
+## Repository structure
+
+```
+├── dataset_generation/   # raw data collection (fundamentals, prices, news); needs provider access
+├── data/                 # not distributed, see data/README.md
+├── src/
+│   ├── data/             # preprocessing, FinBERT sentiment scoring, merging into daily features
+│   └── models/
+│       ├── dataloaders.py   # 30-day windows, labels, chronological split, scaling
+│       ├── model.py         # LSTM and Transformer encoder
+│       └── train.py         # training, evaluation, metrics, confusion matrices
+├── networks/             # trained checkpoints used for the results above
+├── results/              # results.csv and confusion matrices
+├── experiments/          # exploratory scripts (event table, MLP, LSTM/Transformer variants)
+├── scripts/              # Slurm job script for the ETH student cluster
+└── docs/report.pdf       # course report
+```
