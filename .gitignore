@@ -1,2 +1,17 @@
-.DS_Store
+# Data (licensed, not redistributed)
+data/*
+!data/README.md
+
+# Python
 __pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Cluster logs
+slurm-*.out
+slurm-*.err
+
+# OS
+.DS_Store
