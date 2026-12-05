@@ -1,5 +1,7 @@
 # Predicting Stock Direction on Earnings Days with Multi-modal Deep Learning
 
+[![arXiv](https://img.shields.io/badge/arXiv-2605.25894-b31b1b.svg)](https://arxiv.org/abs/2605.25894)
+
 Predicts whether a stock moves **UP**, **DOWN** or stays **NEUTRAL** on its earnings-announcement day. The input is 30 days of firm fundamentals, price dynamics and FinBERT news sentiment. An LSTM and a Transformer encoder are compared with a logistic-regression baseline, each with and without the sentiment features.
 
 ```mermaid
@@ -20,7 +22,7 @@ flowchart LR
 
 ## Context
 
-Course project for **Deep Learning** at **ETH Zurich**, autumn semester 2025 (HS2025). This is team work with [Nathan Soldati](https://github.com/nsoldati) and [Manuel Noseda](https://github.com/ManuelNoseda99). The full write-up is in [`docs/report.pdf`](docs/report.pdf). The project was first developed on [ETH GitLab](https://gitlab.ethz.ch/nsoldati/dl-project).
+Course project for **Deep Learning** at **ETH Zurich**, autumn semester 2025 (HS2025). This is team work with [Nathan Soldati](https://github.com/nsoldati) and [Manuel Noseda](https://github.com/ManuelNoseda99). The report is available as an arXiv preprint, [arXiv:2605.25894](https://arxiv.org/abs/2605.25894), with a copy in [`docs/report.pdf`](docs/report.pdf). The project was first developed on [ETH GitLab](https://gitlab.ethz.ch/nsoldati/dl-project).
 
 **My focus:** I ran the experiments behind the report's results. I trained and evaluated the LSTM, Transformer and logistic-regression models with and without sentiment, ran the sentiment ablation, and produced the results table and confusion matrices. I also wrote the exploratory model scripts in `experiments/`.
 
@@ -58,8 +60,8 @@ A later follow-up by Manuel Noseda extends the evaluation with more baselines, m
 Tested with Python 3.12.
 
 ```bash
-git clone https://github.com/Marc0-Pol0/dl-project.git
-cd dl-project
+git clone https://github.com/Marc0-Pol0/earnings-day-direction-prediction.git
+cd earnings-day-direction-prediction
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
@@ -78,7 +80,7 @@ Without `--retrain`, the script evaluates the trained checkpoints in `networks/`
 
 ## Results
 
-These results are on the held-out test set of 152 later announcements, from [the report](docs/report.pdf), Table 1.
+These results are on the held-out test set of 152 later announcements, from Table 1 of the report ([arXiv:2605.25894](https://arxiv.org/abs/2605.25894)).
 
 | Model | Sentiment | Accuracy | Macro-F1 | Precision (UP) | Precision (DOWN) | Custom cost ↓ |
 |---|:---:|---:|---:|---:|---:|---:|
