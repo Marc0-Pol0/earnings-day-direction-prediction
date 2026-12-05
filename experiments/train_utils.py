@@ -197,7 +197,7 @@ def _save_confusion_matrix_plot(
     y_pred: np.ndarray,
     class_names: Sequence[str],
     model_name: str,
-    out_dir: Path = Path("src/figures"),
+    out_dir: Path = Path("results/experiments"),
 ) -> Path:
     """
     Save a confusion-matrix heatmap as a PNG using matplotlib only (no seaborn dependency).
@@ -246,7 +246,7 @@ def eval_multiclass(
     eps: float = 1e-7,
     model_name: str = "model",
     save_cm_plot: bool = True,
-    cm_out_dir: Path = Path("src/figures"),
+    cm_out_dir: Path = Path("results/experiments"),
 ) -> dict[str, float]:
     """
     Multiclass evaluation.

@@ -54,7 +54,7 @@ class Config:
     CLASS_WEIGHTS_TORCH = [1.0, 1.3, 1.0]
 
     NETWORKS_DIR = "./networks"
-    FIGURES_DIR = "./src/figures"
+    FIGURES_DIR = "./results"
 
 
 def setup_device():
@@ -507,5 +507,21 @@ def main():
     )
 
 
+def apply_cli_args() -> None:
+    """Override the Config defaults from the command line."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Train and evaluate one model configuration.")
+    parser.add_argument("--model", choices=["lstm", "attention", "logreg"], default=Config.MODEL)
+    parser.add_argument("--no-sentiment", action="store_true", help="drop the 3 FinBERT sentiment features")
+    parser.add_argument("--retrain", action="store_true", help="retrain even if a saved checkpoint exists")
+    args = parser.parse_args()
+
+    Config.MODEL = args.model
+    Config.USE_SENTIMENT = Config.USE_SENTIMENT and not args.no_sentiment
+    Config.REDO_TRAINING_IF_EXISTS = Config.REDO_TRAINING_IF_EXISTS or args.retrain
+
+
 if __name__ == "__main__":
+    apply_cli_args()
     main()
